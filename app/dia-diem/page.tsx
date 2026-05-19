@@ -1,11 +1,13 @@
 import TravelSectionPage from "@/components/TravelSectionPage";
 
-export default function Page({
+export default async function Page({
   searchParams,
 }: {
-  searchParams?: { slug?: string };
+  searchParams: Promise<{ slug?: string }>;
 }) {
-  const slug = typeof searchParams?.slug === "string" ? searchParams.slug : undefined;
+  const params = await searchParams;
+
+  const slug = typeof params?.slug === "string" ? params.slug : undefined;
 
   return (
     <TravelSectionPage

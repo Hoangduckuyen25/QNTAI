@@ -113,10 +113,6 @@ export default function Home() {
             <Link href="/ai" className="hover:text-sky-600 transition">
               AI
             </Link>
-
-            <Link href="/admin" className="hover:text-sky-600 transition">
-              Admin
-            </Link>
           </div>
 
           <button className="glass rounded-2xl p-3 md:hidden">
@@ -153,13 +149,6 @@ export default function Home() {
             >
               Khám phá AI
               <ArrowUpRight className="h-4 w-4" />
-            </Link>
-
-            <Link
-              href="/admin"
-              className="glass rounded-2xl px-6 py-4 font-semibold text-slate-800 transition hover:scale-[1.02]"
-            >
-              Quản trị hệ thống
             </Link>
           </div>
 
@@ -306,13 +295,6 @@ export default function Home() {
               Nội dung nổi bật
             </h3>
           </div>
-
-          <Link
-            href="/admin"
-            className="glass rounded-2xl px-5 py-3 font-semibold"
-          >
-            Mở Admin
-          </Link>
         </div>
 
         <div className="grid gap-8 lg:grid-cols-3">
