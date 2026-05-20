@@ -1,6 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   Booking,
   BookingInput,
@@ -26,8 +32,33 @@ type StoreValue = {
 
 const QntaiContext = createContext<StoreValue | null>(null);
 
-function sortContent(items: ContentItem[]) {
-  return sortContentItems(items);
+const createId = () => {
+  try {
+    if (
+      typeof globalThis !== "undefined" &&
+      "crypto" in globalThis &&
+      typeof globalThis.crypto?.randomUUID === "function"
+    ) {
+      return globalThis.crypto.randomUUID();
+    }
+  } catch {
+    // fallback bên dưới
+  }
+
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
+function normalizeData(input: Partial<SiteData> | null | undefined): SiteData {
+  return {
+    places: Array.isArray(input?.places) ? input.places : defaultSiteData.places,
+    foods: Array.isArray(input?.foods) ? input.foods : defaultSiteData.foods,
+    services: Array.isArray(input?.services)
+      ? input.services
+      : defaultSiteData.services,
+    bookings: Array.isArray(input?.bookings)
+      ? input.bookings
+      : defaultSiteData.bookings,
+  };
 }
 
 export function QntaiProvider({ children }: { children: React.ReactNode }) {
@@ -38,13 +69,8 @@ export function QntaiProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as SiteData;
-        setData({
-          places: Array.isArray(parsed.places) ? parsed.places : defaultSiteData.places,
-          foods: Array.isArray(parsed.foods) ? parsed.foods : defaultSiteData.foods,
-          services: Array.isArray(parsed.services) ? parsed.services : defaultSiteData.services,
-          bookings: Array.isArray(parsed.bookings) ? parsed.bookings : defaultSiteData.bookings,
-        });
+        const parsed = JSON.parse(saved) as Partial<SiteData>;
+        setData(normalizeData(parsed));
       }
     } catch {
       setData(defaultSiteData);
@@ -61,16 +87,12 @@ export function QntaiProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== STORAGE_KEY || !event.newValue) return;
+
       try {
-        const parsed = JSON.parse(event.newValue) as SiteData;
-        setData({
-          places: Array.isArray(parsed.places) ? parsed.places : defaultSiteData.places,
-          foods: Array.isArray(parsed.foods) ? parsed.foods : defaultSiteData.foods,
-          services: Array.isArray(parsed.services) ? parsed.services : defaultSiteData.services,
-          bookings: Array.isArray(parsed.bookings) ? parsed.bookings : defaultSiteData.bookings,
-        });
+        const parsed = JSON.parse(event.newValue) as Partial<SiteData>;
+        setData(normalizeData(parsed));
       } catch {
-        // bỏ qua
+        // bỏ qua dữ liệu lỗi
       }
     };
 
@@ -82,20 +104,20 @@ export function QntaiProvider({ children }: { children: React.ReactNode }) {
     setData((prev) => {
       const nextItem: ContentItem = {
         ...item,
-        id: item.id ?? crypto.randomUUID(),
+        id: item.id ?? createId(),
         slug: slugify(item.name),
       };
 
-      const collection = prev[kind];
-      const exists = collection.some((x) => x.id === nextItem.id);
+      const list = prev[kind];
+      const exists = list.some((x) => x.id === nextItem.id);
 
-      const nextCollection = exists
-        ? collection.map((x) => (x.id === nextItem.id ? nextItem : x))
-        : [nextItem, ...collection];
+      const nextList = exists
+        ? list.map((x) => (x.id === nextItem.id ? nextItem : x))
+        : [nextItem, ...list];
 
       return {
         ...prev,
-        [kind]: sortContent(nextCollection as ContentItem[]),
+        [kind]: sortContentItems(nextList as ContentItem[]),
       };
     });
   };
@@ -110,7 +132,7 @@ export function QntaiProvider({ children }: { children: React.ReactNode }) {
   const addBooking = (booking: BookingInput) => {
     setData((prev) => {
       const nextBooking: Booking = {
-        id: crypto.randomUUID(),
+        id: createId(),
         itemType: booking.itemType,
         itemName: booking.itemName,
         people: booking.people ?? 2,
