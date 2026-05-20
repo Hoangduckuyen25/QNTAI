@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   BadgeInfo,
@@ -10,10 +10,8 @@ import {
   Download,
   Edit3,
   Eye,
-  FileJson,
   Filter,
   Globe2,
-  Layers3,
   LayoutDashboard,
   MapPinned,
   Plus,
@@ -37,7 +35,6 @@ import {
   kindLabel,
   kindPalette,
   kindRoute,
-  slugify,
 } from "@/lib/qntai-data";
 import { useQntaiStore } from "@/components/QntaiProvider";
 
@@ -93,31 +90,9 @@ const makeDefaultForm = (kind: ContentKind): FormState => {
   };
 };
 
-function titleOfTab(tab: Tab) {
-  switch (tab) {
-    case "dashboard":
-      return "Tổng quan";
-    case "places":
-      return "Địa điểm";
-    case "foods":
-      return "Ẩm thực";
-    case "services":
-      return "Dịch vụ";
-    case "bookings":
-      return "Đơn khách";
-  }
-}
-
 export default function AdminPage() {
-  const {
-    data,
-    ready,
-    saveContent,
-    deleteContent,
-    addBooking,
-    updateBooking,
-    resetData,
-  } = useQntaiStore();
+  const { data, ready, saveContent, deleteContent, updateBooking, resetData } =
+    useQntaiStore();
 
   const [tab, setTab] = useState<Tab>("dashboard");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -126,8 +101,18 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState(false);
+  const [authed, setAuthed] = useState(false);
 
   const currentItems = data[currentKind];
+
+  useEffect(() => {
+    const admin = localStorage.getItem("qntai-admin");
+    if (admin === "true") {
+      setAuthed(true);
+    } else {
+      window.location.replace("/admin/login");
+    }
+  }, []);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -195,7 +180,9 @@ export default function AdminPage() {
     setTab(kind);
   };
 
-  const startEdit = (item: (typeof currentItems)[number]) => {
+  const startEdit = (kind: ContentKind, item: (typeof currentItems)[number]) => {
+    setCurrentKind(kind);
+    setTab(kind);
     setEditingId(item.id);
     setForm({
       id: item.id,
@@ -210,7 +197,6 @@ export default function AdminPage() {
       category: item.category,
       featured: !!item.featured,
     });
-    setTab(currentKind);
   };
 
   const clearForm = () => {
@@ -281,13 +267,18 @@ export default function AdminPage() {
     }
   };
 
+  const logout = () => {
+    localStorage.removeItem("qntai-admin");
+    window.location.replace("/admin/login");
+  };
+
   const topBookings = [...data.bookings].slice(0, 8);
 
-  if (!ready) {
+  if (!ready || !authed) {
     return (
       <main className="min-h-screen bg-gradient-to-b from-white via-sky-50 to-emerald-50 px-6 py-10 text-slate-900">
         <div className="mx-auto flex min-h-[70vh] max-w-7xl items-center justify-center rounded-[36px] bg-white/80 shadow-xl backdrop-blur-xl">
-          Đang tải trang quản trị...
+          Đang mở trang quản trị...
         </div>
       </main>
     );
@@ -339,13 +330,13 @@ export default function AdminPage() {
                 Khôi phục mẫu
               </button>
 
-              <Link
-                href="/"
+              <button
+                onClick={logout}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50"
               >
                 <ArrowLeft className="h-4 w-4" />
-                Về trang chủ
-              </Link>
+                Đăng xuất
+              </button>
             </div>
           </div>
         </div>
@@ -425,33 +416,21 @@ export default function AdminPage() {
                 title="Địa điểm"
                 kind="places"
                 items={data.places.slice(0, 4)}
-                onEdit={(item) => {
-                  setCurrentKind("places");
-                  setTab("places");
-                  startEdit(item);
-                }}
+                onEdit={(item) => startEdit("places", item)}
                 onDelete={(id) => removeItem("places", id)}
               />
               <PreviewColumn
                 title="Ẩm thực"
                 kind="foods"
                 items={data.foods.slice(0, 4)}
-                onEdit={(item) => {
-                  setCurrentKind("foods");
-                  setTab("foods");
-                  startEdit(item);
-                }}
+                onEdit={(item) => startEdit("foods", item)}
                 onDelete={(id) => removeItem("foods", id)}
               />
               <PreviewColumn
                 title="Dịch vụ"
                 kind="services"
                 items={data.services.slice(0, 4)}
-                onEdit={(item) => {
-                  setCurrentKind("services");
-                  setTab("services");
-                  startEdit(item);
-                }}
+                onEdit={(item) => startEdit("services", item)}
                 onDelete={(id) => removeItem("services", id)}
               />
             </div>
@@ -579,7 +558,7 @@ export default function AdminPage() {
 
                         <div className="mt-5 flex flex-wrap items-center gap-3">
                           <button
-                            onClick={() => startEdit(item)}
+                            onClick={() => startEdit(currentKind, item)}
                             className="inline-flex items-center gap-2 rounded-2xl bg-sky-500 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-200"
                           >
                             <Edit3 className="h-4 w-4" />
@@ -619,7 +598,9 @@ export default function AdminPage() {
           <div className="space-y-6">
             <div className="glass rounded-[34px] p-6 shadow-xl">
               <div className="flex items-center gap-3">
-                <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${kindPalette(currentKind).main} text-white`}>
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-2xl ${kindPalette(currentKind).main} text-white`}
+                >
                   <Plus className="h-5 w-5" />
                 </div>
                 <div>
@@ -689,7 +670,7 @@ export default function AdminPage() {
 
                 <Field
                   label="Slug (tự động)"
-                  value={slugify(form.name || "ten-muc")}
+                  value={form.name ? form.name : "ten-muc"}
                   onChange={() => {}}
                   placeholder="Slug sẽ tự sinh theo tên"
                   readOnly
@@ -975,7 +956,9 @@ function PreviewColumn({
     <div className="rounded-[30px] bg-slate-50 p-4">
       <div className="mb-4 flex items-center justify-between">
         <h4 className="text-xl font-black text-slate-900">{title}</h4>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${palette.soft} ${palette.text}`}>
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-semibold ${palette.soft} ${palette.text}`}
+        >
           {items.length}
         </span>
       </div>
@@ -1051,7 +1034,7 @@ function Field({
 }: {
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  onChange?: (value: string) => void;
   placeholder: string;
   type?: string;
   step?: string;
@@ -1069,7 +1052,7 @@ function Field({
         step={step}
         min={min}
         max={max}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={readOnly ? undefined : (e) => onChange?.(e.target.value)}
         placeholder={placeholder}
         className="w-full rounded-2xl border border-slate-200 bg-white px-5 py-4 outline-none transition focus:border-sky-500"
       />

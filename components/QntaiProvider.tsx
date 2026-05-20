@@ -20,17 +20,34 @@ import {
   STORAGE_KEY,
 } from "@/lib/qntai-data";
 
+type NotificationItem = {
+  id: string;
+  title: string;
+  message: string;
+  kind: "booking" | "system" | "warning";
+  read: boolean;
+  createdAt: string;
+  href?: string;
+};
+
 type StoreValue = {
   data: SiteData;
+  notifications: NotificationItem[];
   ready: boolean;
   saveContent: (kind: ContentKind, item: ContentInput) => void;
   deleteContent: (kind: ContentKind, id: string) => void;
   addBooking: (booking: BookingInput) => void;
   updateBooking: (id: string, patch: Partial<Booking>) => void;
   resetData: () => void;
+  pushNotification: (input: Omit<NotificationItem, "id" | "read" | "createdAt">) => void;
+  markNotificationRead: (id: string) => void;
+  clearNotifications: () => void;
 };
 
 const QntaiContext = createContext<StoreValue | null>(null);
+
+const DATA_KEY = STORAGE_KEY;
+const NOTIFICATION_KEY = `${STORAGE_KEY}:notifications`;
 
 const createId = () => {
   try {
@@ -42,7 +59,7 @@ const createId = () => {
       return globalThis.crypto.randomUUID();
     }
   } catch {
-    // fallback bên dưới
+    // fallback below
   }
 
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -52,28 +69,32 @@ function normalizeData(input: Partial<SiteData> | null | undefined): SiteData {
   return {
     places: Array.isArray(input?.places) ? input.places : defaultSiteData.places,
     foods: Array.isArray(input?.foods) ? input.foods : defaultSiteData.foods,
-    services: Array.isArray(input?.services)
-      ? input.services
-      : defaultSiteData.services,
-    bookings: Array.isArray(input?.bookings)
-      ? input.bookings
-      : defaultSiteData.bookings,
+    services: Array.isArray(input?.services) ? input.services : defaultSiteData.services,
+    bookings: Array.isArray(input?.bookings) ? input.bookings : defaultSiteData.bookings,
   };
+}
+
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
 }
 
 export function QntaiProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<SiteData>(defaultSiteData);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<SiteData>;
-        setData(normalizeData(parsed));
-      }
-    } catch {
-      setData(defaultSiteData);
+      const savedData = loadJSON<Partial<SiteData> | null>(DATA_KEY, null);
+      const savedNotifications = loadJSON<NotificationItem[]>(NOTIFICATION_KEY, []);
+      if (savedData) setData(normalizeData(savedData));
+      setNotifications(Array.isArray(savedNotifications) ? savedNotifications : []);
     } finally {
       setReady(true);
     }
@@ -81,24 +102,49 @@ export function QntaiProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!ready) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(DATA_KEY, JSON.stringify(data));
   }, [data, ready]);
 
   useEffect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY || !event.newValue) return;
+    if (!ready) return;
+    localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(notifications));
+  }, [notifications, ready]);
 
-      try {
-        const parsed = JSON.parse(event.newValue) as Partial<SiteData>;
-        setData(normalizeData(parsed));
-      } catch {
-        // bỏ qua dữ liệu lỗi
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === DATA_KEY && event.newValue) {
+        try {
+          const parsed = JSON.parse(event.newValue) as Partial<SiteData>;
+          setData(normalizeData(parsed));
+        } catch {
+          // ignore
+        }
+      }
+
+      if (event.key === NOTIFICATION_KEY && event.newValue) {
+        try {
+          const parsed = JSON.parse(event.newValue) as NotificationItem[];
+          setNotifications(Array.isArray(parsed) ? parsed : []);
+        } catch {
+          // ignore
+        }
       }
     };
 
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+
+  const pushNotification = (input: Omit<NotificationItem, "id" | "read" | "createdAt">) => {
+    const note: NotificationItem = {
+      ...input,
+      id: createId(),
+      read: false,
+      createdAt: new Date().toISOString(),
+    };
+
+    setNotifications((prev) => [note, ...prev].slice(0, 50));
+  };
 
   const saveContent = (kind: ContentKind, item: ContentInput) => {
     setData((prev) => {
@@ -120,6 +166,12 @@ export function QntaiProvider({ children }: { children: React.ReactNode }) {
         [kind]: sortContentItems(nextList as ContentItem[]),
       };
     });
+
+    pushNotification({
+      kind: "system",
+      title: `Đã lưu ${kind}`,
+      message: `${item.name} vừa được cập nhật trong hệ thống.`,
+    });
   };
 
   const deleteContent = (kind: ContentKind, id: string) => {
@@ -127,6 +179,12 @@ export function QntaiProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       [kind]: prev[kind].filter((item) => item.id !== id),
     }));
+
+    pushNotification({
+      kind: "warning",
+      title: `Đã xoá ${kind}`,
+      message: "Một mục nội dung đã được xoá khỏi website.",
+    });
   };
 
   const addBooking = (booking: BookingInput) => {
@@ -148,30 +206,78 @@ export function QntaiProvider({ children }: { children: React.ReactNode }) {
         ),
       };
     });
+
+    pushNotification({
+      kind: "booking",
+      title: "Có đơn mới",
+      message: `${booking.itemName} vừa được khách đặt.`,
+      href: "/admin",
+    });
   };
 
   const updateBooking = (id: string, patch: Partial<Booking>) => {
-    setData((prev) => ({
-      ...prev,
-      bookings: prev.bookings.map((booking) =>
-        booking.id === id ? { ...booking, ...patch } : booking
-      ),
-    }));
+    let changedToStatus: Booking["status"] | null = null;
+    let bookingName = "";
+
+    setData((prev) => {
+      const current = prev.bookings.find((b) => b.id === id);
+      if (current) {
+        bookingName = current.itemName;
+        if (patch.status && patch.status !== current.status) {
+          changedToStatus = patch.status;
+        }
+      }
+
+      return {
+        ...prev,
+        bookings: prev.bookings.map((booking) =>
+          booking.id === id ? { ...booking, ...patch } : booking
+        ),
+      };
+    });
+
+    if (changedToStatus) {
+      pushNotification({
+        kind: changedToStatus === "Đã xác nhận" ? "system" : "booking",
+        title: "Cập nhật booking",
+        message: `${bookingName} đã chuyển sang trạng thái ${changedToStatus}.`,
+        href: "/admin",
+      });
+    }
   };
 
-  const resetData = () => setData(defaultSiteData);
+  const resetData = () => {
+    setData(defaultSiteData);
+    pushNotification({
+      kind: "system",
+      title: "Khôi phục dữ liệu mẫu",
+      message: "Hệ thống đã được đưa về dữ liệu mặc định.",
+    });
+  };
+
+  const markNotificationRead = (id: string) => {
+    setNotifications((prev) =>
+      prev.map((note) => (note.id === id ? { ...note, read: true } : note))
+    );
+  };
+
+  const clearNotifications = () => setNotifications([]);
 
   const value = useMemo<StoreValue>(
     () => ({
       data,
+      notifications,
       ready,
       saveContent,
       deleteContent,
       addBooking,
       updateBooking,
       resetData,
+      pushNotification,
+      markNotificationRead,
+      clearNotifications,
     }),
-    [data, ready]
+    [data, notifications, ready]
   );
 
   return <QntaiContext.Provider value={value}>{children}</QntaiContext.Provider>;
