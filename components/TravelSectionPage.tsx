@@ -10,6 +10,7 @@ import {
   Sparkles,
   Star,
   Ticket,
+  X,
 } from "lucide-react";
 import {
   ContentKind,
@@ -30,6 +31,13 @@ type Props = {
   slug?: string;
 };
 
+type BookingFormState = {
+  customerName: string;
+  phone: string;
+  people: string;
+  note: string;
+};
+
 export default function TravelSectionPage({
   kind,
   title,
@@ -42,6 +50,15 @@ export default function TravelSectionPage({
   const { data, ready, addBooking } = useQntaiStore();
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
+
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<ContentItem | null>(null);
+  const [bookingForm, setBookingForm] = useState<BookingFormState>({
+    customerName: "",
+    phone: "",
+    people: "2",
+    note: "",
+  });
 
   const palette = kindPalette(kind);
   const baseHref = kindRoute(kind);
@@ -82,16 +99,51 @@ export default function TravelSectionPage({
     return { count, featured, average };
   }, [items]);
 
-  const handleBook = (item: ContentItem) => {
+  const openBooking = (item: ContentItem) => {
+    setSelectedItem(item);
+    setBookingForm({
+      customerName: "",
+      phone: "",
+      people: "2",
+      note: `Mình muốn đặt ${item.name}`,
+    });
+    setBookingOpen(true);
+  };
+
+  const closeBooking = () => {
+    setBookingOpen(false);
+    setSelectedItem(null);
+  };
+
+  const submitBooking = () => {
+    if (!selectedItem) return;
+
+    const customerName = bookingForm.customerName.trim();
+    const phone = bookingForm.phone.trim();
+    const people = Math.max(1, Number(bookingForm.people) || 2);
+    const note = bookingForm.note.trim();
+
+    if (!customerName || !phone) {
+      setNotice("Vui lòng nhập tên và số điện thoại.");
+      window.setTimeout(() => setNotice(""), 2200);
+      return;
+    }
+
     addBooking({
       itemType: kind,
-      itemName: item.name,
-      people: 2,
-      note: `Đặt từ trang ${contentLabel(kind)}`,
+      itemName: selectedItem.name,
+      people,
+      note: `Khách: ${customerName} | SĐT: ${phone} | Ghi chú: ${note || "Không có"}`,
+      status: "Chờ xác nhận",
     });
 
-    setNotice(`Đã thêm "${item.name}" vào danh sách booking.`);
-    window.setTimeout(() => setNotice(""), 2200);
+    setNotice("Đã gửi đơn đến admin thành công.");
+    closeBooking();
+    window.setTimeout(() => setNotice(""), 2500);
+  };
+
+  const handleBookClick = (item: ContentItem) => {
+    openBooking(item);
   };
 
   const related = useMemo(() => {
@@ -176,7 +228,8 @@ export default function TravelSectionPage({
 
               <div className="mt-8 flex flex-wrap gap-3">
                 <button
-                  onClick={() => handleBook(activeItem)}
+                  type="button"
+                  onClick={() => handleBookClick(activeItem)}
                   className={`rounded-2xl px-6 py-4 font-semibold text-white transition ${palette.main} ${palette.mainHover}`}
                 >
                   Đặt ngay
@@ -187,21 +240,6 @@ export default function TravelSectionPage({
                 >
                   Hỏi AI
                 </Link>
-              </div>
-
-              <div className="mt-8 grid gap-4 md:grid-cols-2">
-                <div className="rounded-[28px] border border-white bg-white p-5 shadow-sm">
-                  <p className="text-sm text-slate-500">Danh mục</p>
-                  <p className="mt-2 text-xl font-bold text-slate-900">
-                    {activeItem.category}
-                  </p>
-                </div>
-                <div className="rounded-[28px] border border-white bg-white p-5 shadow-sm">
-                  <p className="text-sm text-slate-500">Trạng thái</p>
-                  <p className="mt-2 text-xl font-bold text-slate-900">
-                    {activeItem.featured ? "Đề xuất bởi admin" : "Có sẵn trên web"}
-                  </p>
-                </div>
               </div>
             </div>
 
@@ -225,48 +263,6 @@ export default function TravelSectionPage({
                       Phù hợp cho chuyến đi biển Hạ Long
                     </p>
                   </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="mx-auto max-w-7xl px-6 py-8 md:px-12">
-          <div className="rounded-[36px] bg-gradient-to-r from-sky-500 via-emerald-500 to-amber-400 p-[1px] shadow-2xl">
-            <div className="rounded-[35px] bg-white p-8 md:p-10">
-              <div className="grid gap-8 md:grid-cols-[1.1fr_0.9fr] md:items-center">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-[0.3em] text-sky-600">
-                    QNTAI Assistant
-                  </p>
-                  <h2 className="mt-3 text-4xl font-bold">
-                    Gợi ý thông minh từ nội dung admin
-                  </h2>
-                  <p className="mt-5 max-w-2xl leading-8 text-slate-600">
-                    AI sẽ dùng đúng dữ liệu được thêm từ trang quản trị để tư vấn điểm đến,
-                    món ăn hoặc dịch vụ phù hợp nhất cho người dùng.
-                  </p>
-                </div>
-
-                <div className="rounded-[30px] bg-slate-50 p-6 ring-1 ring-slate-100">
-                  <div className="space-y-3 text-sm text-slate-600">
-                    <div className="rounded-2xl bg-white p-4 shadow-sm">
-                      • Quét ảnh, gợi ý địa điểm tương tự
-                    </div>
-                    <div className="rounded-2xl bg-white p-4 shadow-sm">
-                      • Tối ưu ngân sách theo nhu cầu
-                    </div>
-                    <div className="rounded-2xl bg-white p-4 shadow-sm">
-                      • Tạo booking chỉ bằng 1 nút
-                    </div>
-                  </div>
-
-                  <Link
-                    href="/ai"
-                    className={`mt-5 block rounded-2xl px-4 py-3 text-center font-semibold text-white ${palette.main} ${palette.mainHover}`}
-                  >
-                    Mở AI ngay
-                  </Link>
                 </div>
               </div>
             </div>
@@ -303,12 +299,13 @@ export default function TravelSectionPage({
                       </span>
                     </div>
                     <p className="mt-2 text-sm text-slate-500">{rel.price}</p>
-                    <Link
-                      href={`${baseHref}?slug=${rel.slug}`}
+                    <button
+                      type="button"
+                      onClick={() => handleBookClick(rel)}
                       className={`mt-4 inline-flex rounded-2xl px-4 py-3 font-semibold text-white ${palette.main} ${palette.mainHover}`}
                     >
-                      Xem tiếp
-                    </Link>
+                      Đặt ngay
+                    </button>
                   </div>
                 </article>
               ))}
@@ -319,6 +316,139 @@ export default function TravelSectionPage({
         {notice ? (
           <div className="fixed bottom-6 right-6 z-50 rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-2xl">
             {notice}
+          </div>
+        ) : null}
+
+        {bookingOpen && selectedItem ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 px-4 py-6 backdrop-blur-sm">
+            <div className="w-full max-w-2xl overflow-hidden rounded-[34px] bg-white shadow-2xl">
+              <div className="flex items-start justify-between border-b border-slate-100 p-6">
+                <div>
+                  <p className="text-sm font-semibold uppercase tracking-[0.3em] text-sky-600">
+                    Đặt ngay
+                  </p>
+                  <h3 className="mt-2 text-3xl font-black">{selectedItem.name}</h3>
+                  <p className="mt-2 text-sm text-slate-500">
+                    Đơn sẽ được lưu vào trang admin của bạn.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeBooking}
+                  className="rounded-2xl bg-slate-100 p-3 text-slate-500"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid gap-6 p-6 md:grid-cols-[160px_1fr]">
+                <img
+                  src={selectedItem.image}
+                  alt={selectedItem.name}
+                  className="h-40 w-full rounded-[24px] object-cover"
+                />
+
+                <div className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-2 block text-sm font-semibold text-slate-700">
+                        Họ và tên
+                      </span>
+                      <input
+                        value={bookingForm.customerName}
+                        onChange={(e) =>
+                          setBookingForm((prev) => ({
+                            ...prev,
+                            customerName: e.target.value,
+                          }))
+                        }
+                        placeholder="Nhập tên của bạn"
+                        className="w-full rounded-2xl border border-slate-200 px-5 py-4 outline-none focus:border-sky-500"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-2 block text-sm font-semibold text-slate-700">
+                        Số điện thoại
+                      </span>
+                      <input
+                        value={bookingForm.phone}
+                        onChange={(e) =>
+                          setBookingForm((prev) => ({
+                            ...prev,
+                            phone: e.target.value,
+                          }))
+                        }
+                        placeholder="Nhập số điện thoại"
+                        className="w-full rounded-2xl border border-slate-200 px-5 py-4 outline-none focus:border-sky-500"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-2 block text-sm font-semibold text-slate-700">
+                        Số người
+                      </span>
+                      <input
+                        type="number"
+                        min="1"
+                        value={bookingForm.people}
+                        onChange={(e) =>
+                          setBookingForm((prev) => ({
+                            ...prev,
+                            people: e.target.value,
+                          }))
+                        }
+                        className="w-full rounded-2xl border border-slate-200 px-5 py-4 outline-none focus:border-sky-500"
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-2 block text-sm font-semibold text-slate-700">
+                        Ghi chú
+                      </span>
+                      <input
+                        value={bookingForm.note}
+                        onChange={(e) =>
+                          setBookingForm((prev) => ({
+                            ...prev,
+                            note: e.target.value,
+                          }))
+                        }
+                        placeholder="Ví dụ: đi gia đình, cần tư vấn giờ đẹp..."
+                        className="w-full rounded-2xl border border-slate-200 px-5 py-4 outline-none focus:border-sky-500"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="rounded-[24px] bg-slate-50 p-4 text-sm text-slate-600">
+                    <p className="font-semibold text-slate-900">Tóm tắt</p>
+                    <p className="mt-1">
+                      {selectedItem.name} • {selectedItem.price} • {contentLabel(kind)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 border-t border-slate-100 p-6 md:flex-row">
+                <button
+                  type="button"
+                  onClick={submitBooking}
+                  className={`flex-1 rounded-2xl px-5 py-4 font-semibold text-white transition ${palette.main} ${palette.mainHover}`}
+                >
+                  Gửi đơn cho admin
+                </button>
+                <button
+                  type="button"
+                  onClick={closeBooking}
+                  className="rounded-2xl border border-slate-200 bg-white px-5 py-4 font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
           </div>
         ) : null}
       </main>
@@ -422,7 +552,9 @@ export default function TravelSectionPage({
       <section className="mx-auto max-w-7xl px-6 py-10 md:px-12">
         <div className="flex flex-col gap-4 rounded-[30px] border border-sky-100 bg-white p-5 shadow-sm md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
-            <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${palette.main} text-white`}>
+            <div
+              className={`flex h-12 w-12 items-center justify-center rounded-2xl ${palette.main} text-white`}
+            >
               <Search className="h-5 w-5" />
             </div>
             <div>
@@ -438,7 +570,7 @@ export default function TravelSectionPage({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Tìm ${contentLabel(kind).toLowerCase()}...`}
-              className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 outline-none ring-0 placeholder:text-slate-400 focus:border-sky-300"
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 outline-none placeholder:text-slate-400 focus:border-sky-300"
             />
           </div>
         </div>
@@ -453,11 +585,6 @@ export default function TravelSectionPage({
             <h2 className="mt-3 text-4xl font-bold">
               Danh sách {contentLabel(kind).toLowerCase()}
             </h2>
-          </div>
-
-          <div className="hidden items-center gap-2 rounded-full bg-white px-4 py-2 text-sm text-slate-500 shadow-sm md:flex">
-            <Ticket className="h-4 w-4 text-sky-500" />
-            Bấm là đặt / xem chi tiết
           </div>
         </div>
 
@@ -512,26 +639,20 @@ export default function TravelSectionPage({
                     ))}
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between gap-3">
-                    <div className="text-lg font-bold text-slate-900">{item.price}</div>
-                    <div className="text-sm text-slate-500">
-                      {item.featured ? "Đề xuất" : "Mới"}
-                    </div>
-                  </div>
-
                   <div className="mt-5 flex gap-3">
-                    <Link
-                      href={`${baseHref}?slug=${item.slug}`}
-                      className={`flex-1 rounded-2xl px-4 py-3 text-center font-semibold text-white transition ${palette.main} ${palette.mainHover}`}
-                    >
-                      Xem chi tiết
-                    </Link>
                     <button
-                      onClick={() => handleBook(item)}
-                      className="rounded-2xl border border-slate-200 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
+                      type="button"
+                      onClick={() => handleBookClick(item)}
+                      className={`flex-1 rounded-2xl px-4 py-3 text-center font-semibold text-white transition ${palette.main} ${palette.mainHover}`}
                     >
                       Đặt ngay
                     </button>
+                    <Link
+                      href={`${baseHref}?slug=${item.slug}`}
+                      className="rounded-2xl border border-slate-200 px-4 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      Chi tiết
+                    </Link>
                   </div>
                 </div>
               </article>
@@ -559,7 +680,9 @@ export default function TravelSectionPage({
 
               <div className="rounded-[30px] bg-slate-50 p-6 ring-1 ring-slate-100">
                 <div className="flex items-center gap-3">
-                  <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${palette.main} text-white`}>
+                  <div
+                    className={`flex h-12 w-12 items-center justify-center rounded-2xl ${palette.main} text-white`}
+                  >
                     <Sparkles className="h-5 w-5" />
                   </div>
                   <div>
